@@ -243,7 +243,7 @@ namespace Rwb.Luxopus.Services
 
             using (HttpClient httpClient = GetHttpClient())
             {
-                HttpResponseMessage response = await httpClient.GetAsync($"/v1/products");
+                HttpResponseMessage response = await GoneAsync(() => httpClient.GetAsync($"/v1/products"));
                 response.EnsureSuccessStatusCode();
                 string? json = await response.Content.ReadAsStringAsync();
                 while (json != null)
@@ -297,7 +297,7 @@ namespace Rwb.Luxopus.Services
             if (to <= from) { return prices; }
             using (HttpClient httpClient = GetHttpClient())
             {
-                HttpResponseMessage response = await httpClient.GetAsync($"/v1/products/{product}/electricity-tariffs/{tariff}/standard-unit-rates/?period_from={from.ToString(DateFormat)}Z&period_to={to.ToString(DateFormat)}Z");
+                HttpResponseMessage response = await GoneAsync(() => httpClient.GetAsync($"/v1/products/{product}/electricity-tariffs/{tariff}/standard-unit-rates/?period_from={from.ToString(DateFormat)}Z&period_to={to.ToString(DateFormat)}Z"));
                 response.EnsureSuccessStatusCode();
                 string? json = await response.Content.ReadAsStringAsync();
                 while (json != null)
@@ -334,7 +334,7 @@ namespace Rwb.Luxopus.Services
             using (HttpClient httpClient = GetHttpClient())
             {
                 // Fucking slash.
-                HttpResponseMessage response = await httpClient.GetAsync($"/v1/electricity-meter-points/{mpan}/meters/{serialNumber}/consumption/?period_from={from.ToString(DateFormat)}Z&period_to={to.ToString(DateFormat)}Z");
+                HttpResponseMessage response = await GoneAsync(() => httpClient.GetAsync($"/v1/electricity-meter-points/{mpan}/meters/{serialNumber}/consumption/?period_from={from.ToString(DateFormat)}Z&period_to={to.ToString(DateFormat)}Z"));
                 response.EnsureSuccessStatusCode();
                 string? json = await response.Content.ReadAsStringAsync();
                 while (json != null)
@@ -427,7 +427,7 @@ namespace Rwb.Luxopus.Services
             if (to <= from) { return prices; }
             using (HttpClient httpClient = GetHttpClient())
             {
-                HttpResponseMessage response = await httpClient.GetAsync($"/v1/products/{product}/gas-tariffs/{tariff}/standard-unit-rates?period_from={from.ToString(DateFormat)}&period_to={to.ToString(DateFormat)}");
+                HttpResponseMessage response = await GoneAsync(() => httpClient.GetAsync($"/v1/products/{product}/gas-tariffs/{tariff}/standard-unit-rates?period_from={from.ToString(DateFormat)}&period_to={to.ToString(DateFormat)}"));
                 response.EnsureSuccessStatusCode();
                 string? json = await response.Content.ReadAsStringAsync();
                 while (json != null)
@@ -460,7 +460,7 @@ namespace Rwb.Luxopus.Services
             List<MeterReading> consumption = new List<MeterReading>();
             using (HttpClient httpClient = GetHttpClient())
             {
-                HttpResponseMessage response = await httpClient.GetAsync($"/v1/gas-meter-points/{mprn}/meters/{serialNumber}/consumption/?period_from={from.ToString(DateFormat)}&period_to={to.ToString(DateFormat)}");
+                HttpResponseMessage response = await GoneAsync(() => httpClient.GetAsync($"/v1/gas-meter-points/{mprn}/meters/{serialNumber}/consumption/?period_from={from.ToString(DateFormat)}&period_to={to.ToString(DateFormat)}"));
                 response.EnsureSuccessStatusCode();
                 string? json = await response.Content.ReadAsStringAsync();
                 while (json != null)
@@ -504,7 +504,7 @@ namespace Rwb.Luxopus.Services
         {
             using (HttpClient httpClient = GetHttpClient())
             {
-                HttpResponseMessage response = await httpClient.GetAsync($"/v1/accounts/{Settings.AccountNumber}/");
+                HttpResponseMessage response = await GoneAsync(() => httpClient.GetAsync($"/v1/accounts/{Settings.AccountNumber}/"));
                 // Omitting the trailing slash results in a 401.
                 // However, wget gets a 301 which it follows.
                 response.EnsureSuccessStatusCode();
@@ -519,11 +519,34 @@ namespace Rwb.Luxopus.Services
             if (string.IsNullOrEmpty(url)) { return null; }
             using (HttpClient httpClient = GetHttpClient())
             {
-                HttpResponseMessage response = await httpClient.GetAsync(url);
+                HttpResponseMessage response = await GoneAsync(() => httpClient.GetAsync(url));
                 response.EnsureSuccessStatusCode();
                 string json = await response.Content.ReadAsStringAsync();
                 return json;
             }
+        }
+
+        private async Task <HttpResponseMessage> GoneAsync(Func<Task<HttpResponseMessage>>  rq)
+        {
+            HttpResponseMessage response = await rq();
+            int n = 0;
+            while(response.StatusCode == System.Net.HttpStatusCode.Gone)
+            {
+                n++;
+                Logger.LogWarning("Octopus API returned 410 Gone.");
+                System.Threading.Thread.Sleep(1300);
+                response = await rq();
+                if(n > 55)
+                {
+                    throw new Exception("Octopus API returned 410 on each of 55 attempts.");
+                }
+            }
+
+            if(n > 0)
+            {
+                Logger.LogWarning($"Octopus API returned 410 on each of {n} attempts.");
+            }
+            return response;
         }
     }
 }
