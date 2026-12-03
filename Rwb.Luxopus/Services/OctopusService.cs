@@ -533,7 +533,6 @@ namespace Rwb.Luxopus.Services
             while(response.StatusCode == System.Net.HttpStatusCode.Gone)
             {
                 n++;
-                Logger.LogWarning("Octopus API returned 410 Gone.");
                 System.Threading.Thread.Sleep(1300);
                 response = await rq();
                 if(n > 55)
