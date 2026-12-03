@@ -439,8 +439,9 @@ namespace Rwb.Luxopus.Jobs
             }
             catch (Exception e)
             {
-                Logger.LogError("PlanFlux2 failed; rescheduling.");
+                Logger.LogError(e, "PlanFlux2 failed; rescheduling.");
                 _At.Schedule(async () => await this.WorkAsync(CancellationToken.None), DateTime.Now.AddMinutes(2));
+                throw;
             }
         }
 
